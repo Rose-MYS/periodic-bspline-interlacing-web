@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>闭合 B 样条的交错节点 · 网页复现</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap">
+      <h1><i class="mark" aria-hidden="true"></i>闭合 B 样条的交错节点 <small>· 网页复现</small></h1>
+      <p>复现 <a href="https://arxiv.org/abs/2611.30717" target="_blank" rel="noopener">arXiv:2611.30717《Fairness-optimized interlacing knots for even-degree periodic B-spline interpolation》</a>（作者未公开代码；数据点从论文的矢量图里读出）</p>
+    </div>
+  </header>
+  <main class="wrap">
+    <nav role="tablist" aria-label="工作区">
+      <button id="tab-sandbox" role="tab" aria-selected="true" aria-controls="sandbox">沙盒</button>
+      <button id="tab-paper" role="tab" aria-selected="false" aria-controls="paper" tabindex="-1">论文复现</button>
+      <button id="tab-counter" role="tab" aria-selected="false" aria-controls="counter" tabindex="-1">两个反例</button>
+    </nav>
+
+    <!-- ================= 沙盒 ================= -->
+    <section id="sandbox" role="tabpanel" aria-labelledby="tab-sandbox">
+      <div class="intro">
+        <h2>一条曲线穿过所有点</h2>
+        <p>黑点是数据点，红线是闭合 B 样条曲线。下面的参数轴上，● 是每个数据点的参数 t，◇ 是曲线的节点 u。论文证明：偶数次时，<strong>只要 ◇ 和 ● 一个隔一个地交错，曲线就一定画得出来</strong>。拖 ◇ 改它在区间里的位置 λ；或者切到「自由节点」把两个 ◇ 挤进同一个区间，看曲线怎么变坏。定理只是充分条件：不交错不一定解不出来，但没有了保证（解不出来的例子见「两个反例」）。</p>
+      </div>
+      <div class="sandbox-layout">
+        <figure class="instrument">
+          <div class="frame-head"><strong id="sb-title">rabbit</strong><span id="sb-info"></span></div>
+          <div class="stage"><canvas id="sb-canvas" tabindex="0" aria-label="曲线画布：拖动数据点；双击空白处加点，双击数据点删点"></canvas>
+            <div id="sb-singular" class="singular" hidden>矩阵奇异 · 解不出曲线</div></div>
+          <div class="strip-wrap"><canvas id="sb-strip" aria-label="参数轴：拖动菱形节点"></canvas></div>
+          <figcaption class="frame-foot">
+            <span class="key"><i class="dot"></i>参数 t　<i class="dia"></i>节点 u　<i class="first"></i>第一个点　<i class="last"></i>最后一个点</span>
+            <span class="hint">拖点 · 双击加 / 删点 · 拖 ◇</span>
+          </figcaption>
+        </figure>
+        <aside class="panel controls">
+          <h3>设置</h3>
+          <label class="field">形状<select id="sb-shape"></select></label>
+          <fieldset><legend>次数 p</legend><div class="choices numeric" id="sb-degree">
+            <label><input type="radio" name="sb-degree" value="2" checked><span>2</span></label>
+            <label><input type="radio" name="sb-degree" value="4"><span>4</span></label>
+            <label><input type="radio" name="sb-degree" value="6"><span>6</span></label>
+          </div></fieldset>
+          <label class="field">参数化<select id="sb-param">
+            <option value="chord">弦长 chord</option><option value="centripetal" selected>向心 centripetal</option><option value="fang2013">fang2013</option><option value="uniform">均匀 uniform</option>
+          </select></label>
+          <label class="field">选节点的办法<select id="sb-method">
+            <option value="right">右交错 · Opt-R（◇ 在 ● 右边）</option>
+            <option value="left">左交错 · Opt-L（◇ 在 ● 左边）</option>
+            <option value="shifting">平移法（Park 2001）</option>
+            <option value="energy">能量法（Park 2003，多一个控制点）</option>
+            <option value="free">自由节点（不保证有解）</option>
+          </select></label>
+          <div class="actions"><button class="primary" id="sb-opt">BFGS 优化 λ</button><button id="sb-half">λ 全设 0.5</button></div>
+          <div class="progress" id="sb-progress" hidden><span id="sb-progress-label" role="status"></span><progress id="sb-progress-bar" value="0" max="1"></progress></div>
+          <div class="auto"><label for="sb-ctrl">显示控制点</label><input id="sb-ctrl" type="checkbox" role="switch" checked></div>
+          <dl class="stats">
+            <div><dt>交错条件</dt><dd id="sb-inter">—</dd></div>
+            <div><dt>条件数 κ₂</dt><dd id="sb-cond">—</dd></div>
+            <div><dt>能量 F</dt><dd id="sb-F">—</dd></div>
+            <div><dt>质量 WC</dt><dd id="sb-wc">—</dd></div>
+            <div><dt>自相交</dt><dd id="sb-self">—</dd></div>
+          </dl>
+          <p class="caption">F = ∫|C′|² + 0.2∫|C″|²，越小越顺；WC 越小表示越贴着折线、越少急弯。</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================= 论文复现 ================= -->
+    <section id="paper" role="tabpanel" aria-labelledby="tab-paper" hidden>
+      <div class="intro">
+        <h2>四个形状 × 三种参数化 × 四种办法</h2>
+        <p>论文的兔子、章鱼、长颈鹿、手指（坐标从论文 PDF 的矢量图里读出，精度约十万分之一），用 α = 1、β = 0.2 的能量。表里每个数字都和论文表 3、4、5 并排；Opt-R / Opt-L 默认显示 Node 离线算好的结果，可以在浏览器里重跑。</p>
+      </div>
+      <div id="pp-summary" class="summary"></div>
+      <div class="panel pp-controls">
+        <fieldset><legend>形状</legend><div class="choices" id="pp-shape"></div></fieldset>
+        <fieldset><legend>参数化</legend><div class="choices" id="pp-param"></div></fieldset>
+        <div class="run-actions"><button class="primary" id="pp-run">在浏览器里重跑 Opt-R、Opt-L</button></div>
+        <div class="progress"><span id="pp-progress-label" role="status">显示离线结果</span><progress id="pp-progress" value="0" max="1"></progress></div>
+      </div>
+      <div class="compare">
+        <section class="panel"><div class="section-head"><h3>四种办法的曲线</h3><span class="legend" id="pp-legend"></span></div>
+          <canvas id="pp-curves" class="tall" role="img" aria-label="四种办法得到的曲线叠在一起"></canvas>
+          <p class="caption">各办法的曲线在平滑的地方几乎重合，只在急弯处不同（论文图 5–8 上半部分）。</p>
+        </section>
+        <section class="panel"><h3>节点和参数的位置</h3>
+          <canvas id="pp-strips" class="strips" role="img" aria-label="四种办法的节点位置条"></canvas>
+          <p class="caption">● 参数 t　◇ 节点 u。平移法和能量法把节点放在中点；Opt-R、Opt-L 按形状调整（论文图 5–8 下半部分）。</p>
+        </section>
+      </div>
+      <section class="panel"><h3>和论文的数字对照</h3>
+        <p class="caption">「差」= 我们 / 论文 − 1。平移法的 WC 括号里是按论文的算法（最后一段只算到 u = 1）得到的值，见「对照论文」文档。</p>
+        <div class="table-wrap"><table id="pp-table"><thead><tr>
+          <th>参数化</th><th>办法</th><th>κ₂ 我们</th><th>κ₂ 论文</th><th>F 我们</th><th>F 论文</th><th>差</th><th>WC 我们</th><th>WC 论文</th><th>差</th><th>自相交</th>
+        </tr></thead><tbody></tbody></table></div>
+      </section>
+      <section class="panel"><div class="section-head"><h3>优化出的 λ（论文图 9）</h3><span class="legend" id="lam-legend"></span></div>
+        <canvas id="pp-lambda" role="img" aria-label="Opt-R 和 Opt-L 每个节点的比例 λ"></canvas>
+        <p class="caption">λ = 0.5 表示节点在区间正中。形状越不规则，λ 散得越开。</p>
+      </section>
+    </section>
+
+    <!-- ================= 两个反例 ================= -->
+    <section id="counter" role="tabpanel" aria-labelledby="tab-counter" hidden>
+      <div class="intro">
+        <h2>论文顺手推翻的两个说法</h2>
+        <p>附录 B：另一篇文献提出的「窗口条件」不能保证有解。附录 C：平移法原来的「对角占优」证明是错的，但平移法本身满足交错条件，所以确实一定有解。</p>
+      </div>
+      <div class="compare">
+        <section class="panel"><h3>附录 B：窗口条件成立，矩阵却奇异</h3>
+          <p class="caption">2 次、12 个均匀节点 u_j = j/12。把 12 个参数整体挪 δ/12：t_j = (j + δ)/12。δ = 0 时参数正好落在节点上，窗口条件成立，但每一行都是 (…, ½, ½, …)，交替向量 (1, −1, 1, …) 被消成 0。</p>
+          <label class="field slim">δ = <output id="cb-delta-out">0.00</output><input id="cb-delta" type="range" min="0" max="1" step="0.01" value="0"></label>
+          <canvas id="cb-strip" class="short" role="img" aria-label="附录 B 的参数和节点"></canvas>
+          <canvas id="cb-cond" role="img" aria-label="条件数随 δ 的变化"></canvas>
+          <p class="verdict" id="cb-verdict"></p>
+        </section>
+        <section class="panel"><h3>附录 C：不对角占优，照样可逆</h3>
+          <p class="caption">2 次、12 个点，参数 t = (0, 2, 4, 13, 15, …, 29)/31。平移法把参数整体挪 1/31，节点取相邻参数的中点。在第 3 个参数 5/31 那一行，三个非零元素是 297/605、298/605、10/605，都小于 ½，所以无论怎么换行换列都不可能对角占优。</p>
+          <canvas id="cc-strip" class="short" role="img" aria-label="附录 C 的参数和节点"></canvas>
+          <canvas id="cc-row" role="img" aria-label="第 3 行的三个非零元素"></canvas>
+          <p class="verdict" id="cc-verdict"></p>
+        </section>
+      </div>
+    </section>
+  </main>
+  <script src="src/bspline.js"></script>
+  <script src="src/knots.js"></script>
+  <script src="src/metrics.js"></script>
+  <script src="data/paper-figures.js"></script>
+  <script src="data/paper-tables.js"></script>
+  <script src="data/results.js"></script>
+  <script src="src/render.js"></script>
+  <script src="src/ui.js"></script>
+</body>
+</html>
